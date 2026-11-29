@@ -901,12 +901,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       onTapUp: (_) => setState(() => _isNextPressed = false),
                       onTapCancel: () => setState(() => _isNextPressed = false),
                       onTap: () {
+                        // Block further presses while the upcoming track's fate
+                        // is still undecided.
+                        if (widget.audioService.isNextLoading) return;
                         _closeOverlayMenus();
                         widget.audioService.playNextMusic(fromUser: true);
                       },
                       child: AnimatedOpacity(
                         duration: const Duration(milliseconds: 180),
-                        opacity: _isNextPressed ? 1 : 0.7,
+                        opacity: widget.audioService.isNextLoading
+                            ? 1
+                            : (_isNextPressed ? 1 : 0.7),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
                           width: 91,
@@ -914,7 +919,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           decoration: BoxDecoration(
                             color: const Color(0xEB0A161A),
                             borderRadius: BorderRadius.circular(7),
-                            boxShadow: _isNextPressed
+                            boxShadow: (_isNextPressed ||
+                                    widget.audioService.isNextLoading)
                                 ? [
                                     BoxShadow(
                                       color: const Color(
@@ -927,30 +933,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 : null,
                           ),
                           alignment: Alignment.center,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 3),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _RightTriangle(
-                                  width: 12,
-                                  height: 16,
-                                  color: const Color(0xFF52DCFF).withOpacity(
-                                    _isNextPressed ? 1 : 0.7,
+                          child: widget.audioService.isNextLoading
+                              ? const SpinKitRipple(
+                                  color: Color(0xFF64EEFF),
+                                  size: 44,
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.only(left: 3),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _RightTriangle(
+                                        width: 12,
+                                        height: 16,
+                                        color: const Color(0xFF52DCFF)
+                                            .withOpacity(
+                                          _isNextPressed ? 1 : 0.7,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      _RightTriangle(
+                                        width: 12,
+                                        height: 16,
+                                        color: const Color(0xFF52DCFF)
+                                            .withOpacity(
+                                          _isNextPressed ? 1 : 0.7,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 3),
-                                _RightTriangle(
-                                  width: 12,
-                                  height: 16,
-                                  color: const Color(0xFF52DCFF).withOpacity(
-                                    _isNextPressed ? 1 : 0.7,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ),
                       ),
                     ),

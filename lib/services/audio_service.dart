@@ -40,6 +40,12 @@ class AudioService extends ChangeNotifier {
   /// one more transition after the current one finishes (do not drop taps).
   bool _queuedNext = false;
 
+  /// True from the moment a user Next is requested until that track actually
+  /// lands on air (or a stuck/error recovery takes over). The Next button reads
+  /// this to show the site's loading spinner and to ignore further taps while
+  /// the upcoming track's fate is still undecided.
+  bool _isNextLoading = false;
+
   /// In-flight preload of the inactive player after a Next. The next switch
   /// awaits this so we never flip onto a stale track, but we do not hold the
   /// transition lock for the whole network round-trip (that made Next feel
@@ -213,6 +219,7 @@ class AudioService extends ChangeNotifier {
   bool get originAudio => _originAudio;
   bool get isPlaying => _isPlaying;
   bool get isLoading => _isLoading;
+  bool get isNextLoading => _isNextLoading;
   bool get isAudioReady => _isAudioReady;
   bool get isRepeat => _isRepeat;
   bool get hasStarted => _hasStarted;
@@ -235,8 +242,26 @@ class AudioService extends ChangeNotifier {
   Duration get duration => _duration;
 
   List<Genre> get genres => _genres;
-  List<String> get activeGenreFilters =>
-      _genres.where((g) => g.active).map((g) => g.genre).toList();
+  /// House-only selection sends "electronic house". Techno sends
+  /// "electronic techno". Other genres stay a single keyword.
+  List<String> get activeGenreFilters {
+    final filters = <String>[];
+    for (final genre in _genres) {
+      if (genre.children.isNotEmpty) {
+        for (final child in genre.children) {
+          if (child.active) {
+            // Both tag orders exist in the catalogue, and the RPC matches
+            // the phrase as written.
+            filters.add('${genre.genre} ${child.genre}');
+            filters.add('${child.genre} ${genre.genre}');
+          }
+        }
+        continue;
+      }
+      if (genre.active) filters.add(genre.genre);
+    }
+    return filters;
+  }
 
   Playlist? get activePlaybackPlaylist => _activePlaybackPlaylist;
   bool get isPlaylistMode => _activePlaybackPlaylist != null;
@@ -280,8 +305,39 @@ class AudioService extends ChangeNotifier {
       Genre(genre: "pop", icon: "pop", text: "Pop", active: false),
       Genre(genre: "relax", icon: "pop", text: "Relax", active: false),
       Genre(genre: "rock", icon: "pop", text: "Rock", active: false),
-      Genre(genre: "electronic", icon: "pop", text: "Electronic", active: true),
+      Genre(
+        genre: "electronic",
+        icon: "pop",
+        text: "Electronic",
+        active: true,
+        children: [
+          Genre(genre: "house", icon: "pop", text: "House", active: true),
+          Genre(genre: "techno", icon: "pop", text: "Techno", active: true),
+        ],
+      ),
     ];
+  }
+
+  /// Saved menus from before House/Techno existed stored Electronic as one row.
+  /// If it was on, both sub-genres start on.
+  void _ensureElectronicChildren() {
+    Genre? electronic;
+    for (final genre in _genres) {
+      if (genre.genre == 'electronic') electronic = genre;
+    }
+    if (electronic == null || electronic.children.isNotEmpty) {
+      if (electronic != null) {
+        electronic.active = electronic.children.any((child) => child.active);
+      }
+      return;
+    }
+
+    final wasActive = electronic.active;
+    electronic.children.addAll([
+      Genre(genre: "house", icon: "pop", text: "House", active: wasActive),
+      Genre(genre: "techno", icon: "pop", text: "Techno", active: wasActive),
+    ]);
+    electronic.active = wasActive;
   }
 
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
@@ -311,6 +367,12 @@ class AudioService extends ChangeNotifier {
         _genres = decoded
             .map((item) => Genre.fromJson(item as Map<String, dynamic>))
             .toList();
+        _ensureElectronicChildren();
+        final genresJsonNext =
+            jsonEncode(_genres.map((g) => g.toJson()).toList());
+        if (genresJsonNext != genresJson) {
+          await prefs.setString('myGenres', genresJsonNext);
+        }
       } catch (e) {
         print('Error decoding genres from prefs: $e');
       }
@@ -1483,6 +1545,12 @@ class AudioService extends ChangeNotifier {
     // end-of-track path (`_nextOrRepeat`) may advance the shared station.
     if (_isLiveMode) return;
 
+    // Keep the Next button's loading spinner up until this request's track is
+    // decided. If a transition is already running we queue the tap, but the
+    // in-flight request still clears the flag when it settles.
+    _isNextLoading = true;
+    notifyListeners();
+
     if (_isTransitioning) {
       if (fromUser) _queuedNext = true;
       return;
@@ -1564,10 +1632,18 @@ class AudioService extends ChangeNotifier {
       return;
     }
 
-    // Bad URL after the flip: mark it dead and auto-play the *next* track.
+    // Bad URL after the flip: mark it dead and auto-play the *next* track. The
+    // recovery chain settles the Next flag itself.
     if (playFailed) {
       await _onActiveTrackFailed(activeTrack);
+      _isNextLoading = false;
+      notifyListeners();
+      return;
     }
+
+    // This Next has fully settled — a track is on air.
+    _isNextLoading = false;
+    notifyListeners();
   }
 
   /// Starts a fresh inactive-side preload. Any previous in-flight refill is
@@ -1812,20 +1888,47 @@ class AudioService extends ChangeNotifier {
     ]);
   }
 
+  Genre? _parentOf(Genre genre) {
+    for (final candidate in _genres) {
+      if (candidate.children.contains(genre)) return candidate;
+    }
+    return null;
+  }
+
   Future<void> toggleGenre(Genre genre) async {
     // Genre filters don't apply in live mode (station draws from a fixed pool).
     if (_isLiveMode) return;
 
-    // Match the frontend exactly: every genre can independently be enabled or
-    // disabled, including turning all filters off (which means "all genres").
-    final turningOff = genre.active;
-    genre.active = !genre.active;
+    final parent = _parentOf(genre);
+    final hasChildren = genre.children.isNotEmpty;
+    final wasOn = hasChildren
+        ? genre.children.any((child) => child.active)
+        : genre.active;
+
+    if (hasChildren) {
+      // Electronic turns both House and Techno on unless they are already both on.
+      final next = !genre.children.every((child) => child.active);
+      for (final child in genre.children) {
+        child.active = next;
+      }
+      genre.active = next;
+    } else {
+      genre.active = !genre.active;
+      if (parent != null) {
+        parent.active = parent.children.any((child) => child.active);
+      }
+    }
     notifyListeners();
 
     // Persist the same `myGenres` array used by the mobile web version.
     final prefs = await SharedPreferences.getInstance();
     final genresJson = jsonEncode(_genres.map((g) => g.toJson()).toList());
     await prefs.setString('myGenres', genresJson);
+
+    final nowOn = hasChildren
+        ? genre.children.any((child) => child.active)
+        : genre.active;
+    final turningOff = wasOn && !nowOn;
 
     // The inactive player already holds the next track. Nuxt
     // `refreshQueuedTrackIfMatchesGenre()` only refetches it when that buffer
@@ -1834,7 +1937,10 @@ class AudioService extends ChangeNotifier {
     if (turningOff && !isPlaylistMode && !_isLiveMode) {
       final upcoming =
           _originAudio ? _currentOriginTrack : _currentSupportTrack;
-      if (_trackHasGenre(upcoming, genre.genre)) {
+      final keyword = hasChildren
+          ? genre.genre
+          : (parent == null ? genre.genre : '${parent.genre} ${genre.genre}');
+      if (_trackHasGenre(upcoming, keyword)) {
         _scheduleInactiveRefill();
       }
     }
@@ -1845,7 +1951,9 @@ class AudioService extends ChangeNotifier {
     if (track == null || track.genre.isEmpty || genreKeyword.isEmpty) {
       return false;
     }
-    return track.genre.toLowerCase().contains(genreKeyword.toLowerCase());
+    final genre = track.genre.toLowerCase();
+    final words = genreKeyword.toLowerCase().split(RegExp(r'\s+'));
+    return words.every((word) => word.isNotEmpty && genre.contains(word));
   }
 
   // ---------------------------------------------------------------------------

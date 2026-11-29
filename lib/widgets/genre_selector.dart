@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../models/genre.dart';
 import '../services/audio_service.dart';
 import 'app_toast.dart';
 
@@ -124,10 +125,66 @@ class _GenreSelectorState extends State<GenreSelector> {
   }
 }
 
+class _GenreRow extends StatelessWidget {
+  final Genre genre;
+  final VoidCallback onTap;
+
+  const _GenreRow({required this.genre, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = genre.active
+        ? const Color(0xFF84F3FF)
+        : const Color(0xFF84F3FF).withOpacity(0.5);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(
+            genre.text,
+            style: TextStyle(
+              fontSize: 13,
+              color: color,
+              shadows: genre.active
+                  ? [
+                      Shadow(
+                        color: const Color(0xFF84F3FF).withOpacity(0.55),
+                        blurRadius: 7,
+                      ),
+                    ]
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GenreMenu extends StatelessWidget {
   final AudioService audioService;
 
   const _GenreMenu({required this.audioService});
+
+  void _toggleGenre(BuildContext context, Genre genre) {
+    final hasChildren = genre.children.isNotEmpty;
+    final turningOff = hasChildren
+        ? genre.children.every((child) => child.active)
+        : genre.active;
+    final name = genre.text.isNotEmpty ? genre.text : genre.genre;
+    audioService.toggleGenre(genre);
+    AppToast.info(
+      context,
+      turningOff
+          ? "You won't hear $name in upcoming tracks."
+          : "You'll also hear $name.",
+      title: 'Genre',
+      highlight: name,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,50 +201,41 @@ class _GenreMenu extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: audioService.genres.map((genre) {
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  final turningOn = !genre.active;
-                  audioService.toggleGenre(genre);
-                  // Nuxt activeGenre() copy — the genre name is highlighted.
-                  final name =
-                      genre.text.isNotEmpty ? genre.text : genre.genre;
-                  AppToast.info(
-                    context,
-                    turningOn
-                        ? "You'll also hear $name."
-                        : "You won't hear $name in upcoming tracks.",
-                    title: 'Genre',
-                    highlight: name,
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      genre.text,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: genre.active
-                            ? const Color(0xFF84F3FF)
-                            : const Color(0xFF84F3FF).withOpacity(0.5),
-                        shadows: genre.active
-                            ? [
-                                Shadow(
-                                  color:
-                                      const Color(0xFF84F3FF).withOpacity(0.55),
-                                  blurRadius: 7,
-                                ),
-                              ]
-                            : null,
+            children: [
+              for (final genre in audioService.genres) ...[
+                _GenreRow(
+                  genre: genre,
+                  onTap: () => _toggleGenre(context, genre),
+                ),
+                if (genre.children.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            color: Color(0x4784F3FF),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final child in genre.children)
+                              _GenreRow(
+                                genre: child,
+                                onTap: () => _toggleGenre(context, child),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }).toList(),
+              ],
+            ],
           ),
         );
       },
