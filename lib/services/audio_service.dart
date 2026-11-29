@@ -242,23 +242,32 @@ class AudioService extends ChangeNotifier {
   Duration get duration => _duration;
 
   List<Genre> get genres => _genres;
-  /// House-only selection sends "electronic house". Techno sends
-  /// "electronic techno". Other genres stay a single keyword.
+
+  /// Active sub-genres use combined tags such as "electronic house". When an
+  /// active parent has no active children, use its broad genre name instead.
   List<String> get activeGenreFilters {
     final filters = <String>[];
     for (final genre in _genres) {
+      if (!genre.active) continue;
+
       if (genre.children.isNotEmpty) {
-        for (final child in genre.children) {
-          if (child.active) {
-            // Both tag orders exist in the catalogue, and the RPC matches
-            // the phrase as written.
-            filters.add('${genre.genre} ${child.genre}');
-            filters.add('${child.genre} ${genre.genre}');
-          }
+        final activeChildren =
+            genre.children.where((child) => child.active).toList();
+        if (activeChildren.isEmpty) {
+          filters.add(genre.genre);
+          continue;
+        }
+
+        for (final child in activeChildren) {
+          // Both tag orders exist in the catalogue, and the RPC matches
+          // the phrase as written.
+          filters.add('${genre.genre} ${child.genre}');
+          filters.add('${child.genre} ${genre.genre}');
         }
         continue;
       }
-      if (genre.active) filters.add(genre.genre);
+
+      filters.add(genre.genre);
     }
     return filters;
   }
@@ -299,11 +308,31 @@ class AudioService extends ChangeNotifier {
     _setupListeners();
   }
 
+  static const Map<String, List<List<String>>> _genreChildSpecs = {
+    'electronic': [
+      ['house', 'House'],
+      ['techno', 'Techno'],
+    ],
+    'relax': [
+      ['piano', 'Piano'],
+      ['ambient', 'Ambient'],
+    ],
+  };
+
   void _initGenres() {
     _genres = [
       Genre(genre: "raghsi", icon: "pop", text: "Persian Pop", active: false),
       Genre(genre: "pop", icon: "pop", text: "Pop", active: false),
-      Genre(genre: "relax", icon: "pop", text: "Relax", active: false),
+      Genre(
+        genre: "relax",
+        icon: "pop",
+        text: "Relax",
+        active: false,
+        children: [
+          Genre(genre: "piano", icon: "pop", text: "Piano", active: false),
+          Genre(genre: "ambient", icon: "pop", text: "Ambient", active: false),
+        ],
+      ),
       Genre(genre: "rock", icon: "pop", text: "Rock", active: false),
       Genre(
         genre: "electronic",
@@ -318,26 +347,40 @@ class AudioService extends ChangeNotifier {
     ];
   }
 
-  /// Saved menus from before House/Techno existed stored Electronic as one row.
-  /// If it was on, both sub-genres start on.
-  void _ensureElectronicChildren() {
-    Genre? electronic;
+  /// Older saved menus stored these genres as single rows. If a parent was on,
+  /// its original sub-genres start on. Newly introduced sub-genres start off,
+  /// and an active parent stays active independently of its children.
+  void _ensureGenreChildren() {
     for (final genre in _genres) {
-      if (genre.genre == 'electronic') electronic = genre;
-    }
-    if (electronic == null || electronic.children.isNotEmpty) {
-      if (electronic != null) {
-        electronic.active = electronic.children.any((child) => child.active);
-      }
-      return;
-    }
+      final specs = _genreChildSpecs[genre.genre];
+      if (specs == null) continue;
 
-    final wasActive = electronic.active;
-    electronic.children.addAll([
-      Genre(genre: "house", icon: "pop", text: "House", active: wasActive),
-      Genre(genre: "techno", icon: "pop", text: "Techno", active: wasActive),
-    ]);
-    electronic.active = wasActive;
+      if (genre.children.isEmpty) {
+        for (final spec in specs) {
+          genre.children.add(Genre(
+            genre: spec[0],
+            icon: "pop",
+            text: spec[1],
+            active: genre.active,
+          ));
+        }
+      } else {
+        for (final spec in specs) {
+          final exists = genre.children.any((child) => child.genre == spec[0]);
+          if (!exists) {
+            genre.children.add(Genre(
+              genre: spec[0],
+              icon: "pop",
+              text: spec[1],
+              active: false,
+            ));
+          }
+        }
+      }
+
+      genre.active =
+          genre.active || genre.children.any((child) => child.active);
+    }
   }
 
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
@@ -367,7 +410,7 @@ class AudioService extends ChangeNotifier {
         _genres = decoded
             .map((item) => Genre.fromJson(item as Map<String, dynamic>))
             .toList();
-        _ensureElectronicChildren();
+        _ensureGenreChildren();
         final genresJsonNext =
             jsonEncode(_genres.map((g) => g.toJson()).toList());
         if (genresJsonNext != genresJson) {
@@ -1901,22 +1944,20 @@ class AudioService extends ChangeNotifier {
 
     final parent = _parentOf(genre);
     final hasChildren = genre.children.isNotEmpty;
-    final wasOn = hasChildren
-        ? genre.children.any((child) => child.active)
-        : genre.active;
+    final wasOn = genre.active;
 
     if (hasChildren) {
-      // Electronic turns both House and Techno on unless they are already both on.
-      final next = !genre.children.every((child) => child.active);
+      // Only a direct parent tap turns the whole genre group on or off.
+      final next = !genre.active;
       for (final child in genre.children) {
         child.active = next;
       }
       genre.active = next;
     } else {
       genre.active = !genre.active;
-      if (parent != null) {
-        parent.active = parent.children.any((child) => child.active);
-      }
+      // Selecting a child activates its parent, but turning children off never
+      // deactivates the parent; only tapping the parent itself can do that.
+      if (genre.active && parent != null) parent.active = true;
     }
     notifyListeners();
 
@@ -1925,16 +1966,19 @@ class AudioService extends ChangeNotifier {
     final genresJson = jsonEncode(_genres.map((g) => g.toJson()).toList());
     await prefs.setString('myGenres', genresJson);
 
-    final nowOn = hasChildren
-        ? genre.children.any((child) => child.active)
-        : genre.active;
-    final turningOff = wasOn && !nowOn;
+    final turningOff = wasOn && !genre.active;
+    final broadGenreFallback = !hasChildren &&
+        turningOff &&
+        parent != null &&
+        parent.active &&
+        !parent.children.any((child) => child.active);
 
     // The inactive player already holds the next track. Nuxt
     // `refreshQueuedTrackIfMatchesGenre()` only refetches it when that buffer
     // actually belongs to the genre being switched off — never touch the
-    // playing buffer.
-    if (turningOff && !isPlaylistMode && !_isLiveMode) {
+    // playing buffer. A broad parent fallback still permits every child, so
+    // there is nothing to refill in that case.
+    if (turningOff && !broadGenreFallback && !isPlaylistMode && !_isLiveMode) {
       final upcoming =
           _originAudio ? _currentOriginTrack : _currentSupportTrack;
       final keyword = hasChildren
