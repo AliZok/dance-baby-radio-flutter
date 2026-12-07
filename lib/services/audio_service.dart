@@ -871,7 +871,7 @@ class AudioService extends ChangeNotifier {
         // Raised-cosine ramp, same as the web: gentle at the start of the
         // fade and gentle at the landing, so the last 4 seconds melt away
         // instead of dropping off a cliff.
-        factor = 0.5 + 0.5 * math.cos(math.pi * (1 - t));
+        factor = 0.5 + 0.5 * cos(pi * (1 - t));
       }
     }
 
