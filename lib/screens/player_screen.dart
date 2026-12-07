@@ -16,6 +16,7 @@ import '../widgets/genre_selector.dart';
 import '../widgets/app_header.dart';
 import '../widgets/playlist_selector.dart';
 import '../widgets/welcome_gate.dart';
+import '../widgets/enjoy_music_explosion.dart';
 import '../widgets/app_toast.dart';
 
 /// Draws a solid right-pointing triangle (▶), matching the Nuxt frontend's
@@ -110,6 +111,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   DateTime? _introGateShownAt;
   Timer? _introGateFadeTimer;
 
+  /// Enjoy Music explosion — the Flutter twin of the web welcome blast.
+  /// Mounted once, the moment the gate releases with audio actually on
+  /// air; the music is already playing underneath it, exactly like the
+  /// web version after the "Let's GO" tap.
+  bool _enjoyMounted = false;
+  bool _enjoyShown = false;
+
   /// Shortest time on screen, so a warm cache cannot make the gate flash.
   static const _introGateMinVisible = Duration(milliseconds: 900);
 
@@ -194,7 +202,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
 
-    setState(() => _introGateVisible = false);
+    // On air: start the Enjoy Music explosion over the fading gate.
+    // (Timed out with no audio: no explosion — there is no music yet.)
+    final showEnjoy = onAir && !_enjoyShown;
+    if (showEnjoy) _enjoyShown = true;
+    setState(() {
+      _introGateVisible = false;
+      if (showEnjoy) _enjoyMounted = true;
+    });
     _introGateFadeTimer?.cancel();
     // Keep it mounted (and painting) through the fade, then drop it for good.
     _introGateFadeTimer = Timer(_introGateFade, () {
@@ -995,6 +1010,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       curve: Curves.easeOut,
                       child: const WelcomeGate(),
                     ),
+                  ),
+                ),
+
+              // Enjoy Music explosion — same blast as the web "Let's GO"
+              // welcome (v3): the box tears open, mist bursts out, the
+              // text zooms in from far away, then zooms forward out of
+              // the frame while fading. Music is already playing under it.
+              if (_enjoyMounted)
+                Positioned.fill(
+                  child: EnjoyMusicExplosion(
+                    onFinished: () {
+                      if (!mounted) return;
+                      setState(() => _enjoyMounted = false);
+                    },
                   ),
                 ),
             ],
