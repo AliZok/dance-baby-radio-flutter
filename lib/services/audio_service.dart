@@ -1529,6 +1529,18 @@ class AudioService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Full reboot of the radio, as if the app had just launched: stop both
+  /// players, forget the current tracks, then run the normal boot again —
+  /// fresh tracks are fetched and the first one goes on air. `PlayerScreen`
+  /// shows the LOADING gate again while this runs, and the Enjoy Music
+  /// blast plays again once the first track is audible.
+  Future<void> restartFromScratch() async {
+    await stopAudio();
+    _hasStarted = false;
+    _cancelBootAutoplayRetry();
+    await initialize();
+  }
+
   Future<void> resumeAudio() async {
     // In live mode "resume" means get back onto the shared station at the
     // correct elapsed position, not resume the local shuffle buffer.

@@ -118,6 +118,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _enjoyMounted = false;
   bool _enjoyShown = false;
 
+  /// A vertical-swipe reboot is already running.
+  bool _restarting = false;
+
   /// Shortest time on screen, so a warm cache cannot make the gate flash.
   static const _introGateMinVisible = Duration(milliseconds: 900);
 
@@ -269,6 +272,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _showControls = true;
       }
     });
+  }
+
+  /// Horizontal swipe anywhere on the background: next track, in either
+  /// direction — the same `playNextMusic` the Next button runs.
+  void _onHorizontalSwipe(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 250) return;
+    widget.audioService.playNextMusic(fromUser: true);
+  }
+
+  /// Vertical swipe anywhere on the background: reload the app from the
+  /// very beginning, as if it had just launched.
+  void _onVerticalSwipe(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < 250) return;
+    unawaited(_restartFromScratch());
+  }
+
+  Future<void> _restartFromScratch() async {
+    // Already rebooting, or the first boot has not finished yet — the app
+    // is already loading from scratch, so there is nothing to restart.
+    if (_restarting || _introGateVisible) return;
+    _restarting = true;
+    _introGateFadeTimer?.cancel();
+    _introGateFadeTimer = null;
+    setState(() {
+      _showChrome = false;
+      _showControls = false;
+      _introGateMounted = true;
+      _introGateVisible = true;
+      _introGateShownAt = DateTime.now();
+      _enjoyMounted = false;
+      _enjoyShown = false;
+    });
+    try {
+      await widget.audioService.restartFromScratch();
+    } finally {
+      _restarting = false;
+    }
   }
 
   // Custom SVG path for the exact Repeat icon from the Nuxt project.
@@ -423,13 +465,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ),
 
-              // Captures empty-page taps; interactive controls are painted
-              // later in this Stack and therefore win hit testing. The mobile
-              // web only toggles chrome on a tap — no swipe shortcuts.
+              // Captures empty-page taps and swipes; interactive controls
+              // are painted later in this Stack and therefore win hit
+              // testing. Horizontal swipe: next track. Vertical swipe:
+              // reload the app from the very beginning.
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _onBackgroundTap,
+                  onHorizontalDragEnd: _onHorizontalSwipe,
+                  onVerticalDragEnd: _onVerticalSwipe,
                 ),
               ),
 
