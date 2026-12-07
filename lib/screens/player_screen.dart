@@ -1014,12 +1014,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
 
               // Enjoy Music explosion — same blast as the web "Let's GO"
-              // welcome (v3): the box tears open, mist bursts out, the
-              // text zooms in from far away, then zooms forward out of
-              // the frame while fading. Music is already playing under it.
+              // welcome (v3): mist bursts out, the text zooms in from
+              // far away, then zooms forward out of the frame while
+              // fading. Music is already playing under it.
+              //
+              // The key is load-bearing: 650 ms after the gate releases,
+              // the gate's Positioned is removed from this Stack. Without
+              // a key, Flutter would match this unkeyed Positioned to the
+              // gate's old slot, throw this widget's state away and mount
+              // a fresh explosion — the blast played twice.
               if (_enjoyMounted)
                 Positioned.fill(
                   child: EnjoyMusicExplosion(
+                    key: const ValueKey('enjoy-music-explosion'),
                     onFinished: () {
                       if (!mounted) return;
                       setState(() => _enjoyMounted = false);

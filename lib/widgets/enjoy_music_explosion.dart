@@ -6,8 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 /// Flutter twin of the web `WelcomeModal` Enjoy Music explosion (v3),
 /// ported from the Nuxt CSS animation to one 3.1 s `AnimationController`.
 ///
-/// Same scene, same beats as the web version:
-/// * a box tears open into two halves;
+/// Same scene, same beats as the web version (minus the box, which is
+/// deliberately invisible here — the blast comes straight out of the
+/// centre of the screen):
 /// * fantasy-explosion shards, music notes and mist smoke burst out —
 ///   site-theme teal/cyan/blue with purple only as an accent;
 /// * "Enjoy Music" (two lines, wide gap) zooms in from far away, hits,
@@ -81,8 +82,6 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
           final bgOpacity = 0.9 * (1 - _clamp01(seconds / 1.0));
           // Flash: gone after 0.55 s.
           final flashOpacity = 0.95 * (1 - _clamp01(seconds / 0.55));
-          // Box halves: torn apart in 0.7 s.
-          final boxP = _easeOut(_clamp01(seconds / 0.7));
           // Shards: flung out in 0.9 s.
           final shardP = _easeOut(_clamp01(seconds / 0.9));
 
@@ -117,30 +116,6 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                   spec: s,
                   progress: _smokeProgress(seconds, s.delay),
                 ),
-
-              // The torn box, splitting into two halves.
-              Center(
-                child: SizedBox(
-                  width: 170,
-                  height: 170,
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _boxHalf(left: true, p: boxP),
-                      ),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _boxHalf(left: false, p: boxP),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
 
               // Flying shards.
               for (final s in _shardSpecs)
@@ -203,8 +178,11 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                         textAlign: TextAlign.center,
                         style: GoogleFonts.daysOne(
                           fontSize: titleSize,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 3,
+                          // Days One ships a single weight (400); the
+                          // w900 above only made the glow-heavy render
+                          // look thicker. 400 + slimmer glow = thinner.
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: 2,
                           // Web: line-height 1.18 — the wide gap between
                           // "Enjoy" and "Music".
                           height: 1.18,
@@ -212,11 +190,11 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                           shadows: const [
                             Shadow(
                               color: Color(0x8000FFCC),
-                              blurRadius: 22,
+                              blurRadius: 12,
                             ),
                             Shadow(
                               color: Color(0x4D00FFFF),
-                              blurRadius: 34,
+                              blurRadius: 20,
                             ),
                           ],
                         ),
@@ -252,48 +230,6 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                     spec.color.withValues(alpha: 0.0),
                   ],
                   stops: const [0.0, 0.7],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _boxHalf({required bool left, required double p}) {
-    return Opacity(
-      opacity: 1 - p,
-      child: Transform.translate(
-        offset: Offset((left ? -110.0 : 110.0) * p, -30 * p),
-        child: Transform.rotate(
-          angle: (left ? -20.0 : 20.0) * math.pi / 180 * p,
-          child: ClipPath(
-            clipper: _TornClipper(left: left),
-            child: Container(
-              width: 85,
-              height: 170,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF0A2A33), Color(0xFF061018)],
-                ),
-                border: Border.all(
-                  color: _cyan.withValues(alpha: 0.55),
-                  width: 2,
-                ),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                left ? '♪' : '♫',
-                style: const TextStyle(
-                  fontSize: 48,
-                  color: _teal,
-                  shadows: [
-                    Shadow(color: Color(0xCC00FFCC), blurRadius: 18),
-                  ],
                 ),
               ),
             ),
@@ -412,41 +348,3 @@ const _noteSpecs = [
   _NoteSpec('♫', _EnjoyMusicExplosionState._purple, 60, 0.24),
   _NoteSpec('♪', _EnjoyMusicExplosionState._teal, 120, 0.32),
 ];
-
-/// Torn paper edge, matching the web box `clip-path`.
-class _TornClipper extends CustomClipper<Path> {
-  const _TornClipper({required this.left});
-  final bool left;
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width;
-    final h = size.height;
-    final path = Path();
-    if (left) {
-      path.moveTo(0, 0);
-      path.lineTo(w, 0);
-      path.lineTo(0.88 * w, 0.18 * h);
-      path.lineTo(w, 0.38 * h);
-      path.lineTo(0.84 * w, 0.55 * h);
-      path.lineTo(0.98 * w, 0.74 * h);
-      path.lineTo(0.86 * w, h);
-      path.lineTo(0, h);
-    } else {
-      path.moveTo(0.12 * w, 0);
-      path.lineTo(w, 0);
-      path.lineTo(w, h);
-      path.lineTo(0.14 * w, h);
-      path.lineTo(0.02 * w, 0.74 * h);
-      path.lineTo(0.16 * w, 0.55 * h);
-      path.lineTo(0, 0.38 * h);
-      path.lineTo(0.12 * w, 0.18 * h);
-    }
-    path.close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(covariant _TornClipper oldDelegate) =>
-      oldDelegate.left != left;
-}
