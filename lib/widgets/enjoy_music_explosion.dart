@@ -24,8 +24,7 @@ import 'package:google_fonts/google_fonts.dart';
 ///   the mist blobs get their soft edge from a radial gradient instead
 ///   of a blur filter, to keep the 3.1 s blast cheap on a phone.
 class EnjoyMusicExplosion extends StatefulWidget {
-  const EnjoyMusicExplosion({Key? key, required this.onFinished})
-      : super(key: key);
+  const EnjoyMusicExplosion({super.key, required this.onFinished});
 
   /// Called once, when the 3.1 s blast has played out.
   final VoidCallback onFinished;
@@ -91,7 +90,7 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
             fit: StackFit.expand,
             children: [
               // Black background, fading to transparent after 1 s.
-              Container(color: Colors.black.withOpacity(bgOpacity)),
+              Container(color: Colors.black.withValues(alpha: bgOpacity)),
 
               // Explosion flash.
               Opacity(
@@ -249,8 +248,8 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    spec.color.withOpacity(0.85),
-                    spec.color.withOpacity(0.0),
+                    spec.color.withValues(alpha: 0.85),
+                    spec.color.withValues(alpha: 0.0),
                   ],
                   stops: const [0.0, 0.7],
                 ),
@@ -282,7 +281,7 @@ class _EnjoyMusicExplosionState extends State<EnjoyMusicExplosion>
                   colors: [Color(0xFF0A2A33), Color(0xFF061018)],
                 ),
                 border: Border.all(
-                  color: _cyan.withOpacity(0.55),
+                  color: _cyan.withValues(alpha: 0.55),
                   width: 2,
                 ),
                 borderRadius: BorderRadius.circular(14),
