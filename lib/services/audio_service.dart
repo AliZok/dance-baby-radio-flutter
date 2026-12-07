@@ -419,6 +419,17 @@ class AudioService extends ChangeNotifier {
       } catch (e) {
         print('Error decoding genres from prefs: $e');
       }
+    } else {
+      // First install: nothing saved yet, so the in-memory default from
+      // _initGenres() applies — Electronic active (with House + Techno).
+      // Persist it right away so the anchored state is Electronic, and a
+      // later restore can never bring back a stale menu with another
+      // genre active. Returning users are untouched: their saved menu
+      // above is what loads.
+      await prefs.setString(
+        'myGenres',
+        jsonEncode(_genres.map((g) => g.toJson()).toList()),
+      );
     }
 
     // Fetch + preload until the first track can start instantly, then play right

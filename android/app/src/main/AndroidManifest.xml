@@ -8,9 +8,15 @@
     <!-- Lets Visualizer attach to the ExoPlayer audio session for the LED dance. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
+    <!-- allowBackup=false: a reinstall must be a truly fresh install.
+         With the default (true), Android Auto Backup restores the old
+         SharedPreferences — including the saved genre menu — so a
+         "first install" would silently come back with whatever genre was
+         active before, instead of the Electronic default. -->
     <application
         android:label="Dance Baby Radio"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

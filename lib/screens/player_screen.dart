@@ -1046,8 +1046,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // playing. Browsers need the "Let's GO" tap to unlock audio;
               // here initialize() goes on air by itself and the cover fades
               // out the moment the first track is audible.
+              //
+              // The keys on these two Positioneds are load-bearing, and
+              // they must sit HERE, on the Stack's direct children. The
+              // previous fix put the key on EnjoyMusicExplosion itself —
+              // one level too deep, so it did nothing: 650 ms after the
+              // gate releases, its Positioned is removed from this Stack,
+              // and Flutter matches unkeyed children by position. The
+              // explosion's Positioned slid into the gate's old slot, its
+              // whole subtree (including the blast's AnimationController)
+              // was thrown away and mounted fresh — the blast played
+              // twice. Keyed Positioneds are matched by key, so the
+              // explosion's state survives the gate's removal.
               if (_introGateMounted)
                 Positioned.fill(
+                  key: const ValueKey('intro-gate'),
                   child: IgnorePointer(
                     child: AnimatedOpacity(
                       opacity: _introGateVisible ? 1 : 0,
@@ -1062,16 +1075,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // welcome (v3): mist bursts out, the text zooms in from
               // far away, then zooms forward out of the frame while
               // fading. Music is already playing under it.
-              //
-              // The key is load-bearing: 650 ms after the gate releases,
-              // the gate's Positioned is removed from this Stack. Without
-              // a key, Flutter would match this unkeyed Positioned to the
-              // gate's old slot, throw this widget's state away and mount
-              // a fresh explosion — the blast played twice.
               if (_enjoyMounted)
                 Positioned.fill(
+                  key: const ValueKey('enjoy-music-explosion'),
                   child: EnjoyMusicExplosion(
-                    key: const ValueKey('enjoy-music-explosion'),
                     onFinished: () {
                       if (!mounted) return;
                       setState(() => _enjoyMounted = false);
